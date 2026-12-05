@@ -5,11 +5,12 @@ Meet hoe goed schermen (256 bytes) via de radio overkomen. Geen ledscherm nodig.
 ## Klaarzetten
 
 1. Zet `test.hex` op **twee** micro:bits V2 (slepen naar de MICROBIT-schijf).
-2. Beide tonen `?`.
+2. Beide tonen `?`. Wil je 2 Mbit/s: druk op **beide** op **A+B** (toont 2;
+   nog eens A+B = terug naar 1). Standaard is 1 Mbit/s.
 3. Druk op de ene op **A**: dat is de **zender**.
 4. Druk op de andere op **B**: dat is de **ontvanger**.
 
-Groep 42, 2 Mbit/s. Andere micro:bits in de klas (andere groep) storen niet.
+Groep 42. Andere micro:bits in de klas (andere groep) storen niet.
 
 ## Zender
 
@@ -26,8 +27,11 @@ Groep 42, 2 Mbit/s. Andere micro:bits in de klas (andere groep) storen niet.
 - Via USB elke seconde een regel met alles, bv.
   `schermen/s 98  verlies 1%  kapot 0  halve-weg 2  ongeldig 0  wachtrij-vol 0  pakketten 198`
   - `halve-weg`: losse helften die zijn weggegooid
-  - `wachtrij-vol`: pakketten kwijt omdat de ontvanger het niet bijhield
-    (verlies zonder wachtrij-vol = verlies in de lucht)
+  - `wachtrij-vol`: pakketten kwijt omdat onze wachtrij (16) vol was
+  - Let op: CODAL heeft daarvoor nog een eigen wachtrij van 4 pakketten. Rekent
+    de ontvanger te lang achter elkaar door, dan vallen daar pakketten stil weg;
+    die tellen als verlies, niet als wachtrij-vol. Verlies is dus niet altijd
+    verlies in de lucht: kijk of het verlies daalt bij een lager tempo.
 
 Seriële uitvoer lezen: MakeCode (Gegevens weergeven), of bv. PuTTY/Arduino-monitor.
 

@@ -1,12 +1,13 @@
 // Testprogramma voor twee micro:bits V2 (uitleg: LEESMIJ.md).
-// Na het opstarten: knop A = zender, knop B = ontvanger.
+// Na het opstarten (?): knop A = zender, knop B = ontvanger,
+// A+B = wissel 1 / 2 Mbit/s (beide micro:bits hetzelfde kiezen).
 // Zender:    A = volgend tempo (cijfer op het scherm, 6 = zo snel mogelijk).
 // Ontvanger: A = wissel wat het scherm toont (S schermen/s, V verlies %, K kapot).
 // Elke seconde een regel met alle meetwaarden via USB (seriële uitvoer, 115200).
 
 const GROEP = 42
 radiogroot.zetGroep(GROEP)
-radiogroot.tweeMbitPerSeconde(true)
+let tweeMbit = false            // 1 Mbit/s is de CODAL-standaard
 
 const ZENDER = 1
 const ONTVANGER = 2
@@ -21,6 +22,18 @@ input.onButtonPressed(Button.A, function () {
 input.onButtonPressed(Button.B, function () {
     if (rol == 0) ontvanger.start()
 })
+input.onButtonPressed(Button.AB, function () {
+    if (rol != 0) return
+    tweeMbit = !tweeMbit
+    radiogroot.tweeMbitPerSeconde(tweeMbit)
+    basic.showNumber(tweeMbit ? 2 : 1)
+    basic.showString("?")
+})
+
+/* Meldt de gekozen rol en instellingen via USB. */
+function meldStart(naam: string) {
+    serial.writeLine(naam + ", groep " + GROEP + ", " + (tweeMbit ? 2 : 1) + " Mbit/s")
+}
 
 namespace zender {
     // Schermen per seconde per tempo; 0 = zo snel mogelijk.
@@ -30,6 +43,7 @@ namespace zender {
 
     export function start() {
         rol = ZENDER
+        meldStart("zender")
         basic.showNumber(tempo + 1)
         control.inBackground(zendLus)
         control.inBackground(meetLus)
@@ -93,6 +107,7 @@ namespace ontvanger {
 
     export function start() {
         rol = ONTVANGER
+        meldStart("ontvanger")
         radiogroot.opScherm(function (beeld: Buffer) {
             if (!testschermen.klopt(beeld)) kapot++
         })
@@ -117,17 +132,22 @@ namespace ontvanger {
     }
 
     function meet(ms: number) {
-        const t = (s: RadioTeller) => radiogroot.teller(s)
-        const binnen = t(RadioTeller.Ontvangen)
-        const gemist = t(RadioTeller.Gemist)
-        const schermen = Math.round(t(RadioTeller.Compleet) * 1000 / ms)
-        const verlies = binnen + gemist > 0 ? Math.round(gemist * 100 / (binnen + gemist)) : 0
-        laatste = [schermen, verlies, kapot]
-        serial.writeLine("schermen/s " + schermen + "  verlies " + verlies + "%  kapot " + kapot +
-            "  halve-weg " + t(RadioTeller.Weggegooid) + "  ongeldig " + t(RadioTeller.Ongeldig) +
-            "  wachtrij-vol " + t(RadioTeller.WachtrijVol) + "  pakketten " + binnen)
+        // Eerst alles lezen en op 0 zetten; writeLine kan wachten, en intussen
+        // komen er pakketten binnen die anders verloren gaan in de telling.
+        const t: number[] = []
+        for (let s = 0; s <= RadioTeller.WachtrijVol; s++) t.push(radiogroot.teller(s))
+        const k = kapot
         radiogroot.resetTellers()
         kapot = 0
+
+        const binnen = t[RadioTeller.Ontvangen]
+        const gemist = t[RadioTeller.Gemist]
+        const schermen = Math.round(t[RadioTeller.Compleet] * 1000 / ms)
+        const verlies = binnen + gemist > 0 ? Math.round(gemist * 100 / (binnen + gemist)) : 0
+        laatste = [schermen, verlies, k]
+        serial.writeLine("schermen/s " + schermen + "  verlies " + verlies + "%  kapot " + k +
+            "  halve-weg " + t[RadioTeller.Weggegooid] + "  ongeldig " + t[RadioTeller.Ongeldig] +
+            "  wachtrij-vol " + t[RadioTeller.WachtrijVol] + "  pakketten " + binnen)
     }
 
     /* Toont steeds de gekozen meetwaarde, met eerst de letter. */

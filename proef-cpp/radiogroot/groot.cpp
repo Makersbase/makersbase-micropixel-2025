@@ -18,9 +18,15 @@
 #define GROOT_MAX (MICROBIT_RADIO_MAX_PACKET_SIZE - 3)
 // Wachtrij: 16 plekken x 247 bytes = 3952 bytes RAM (van de 128 KB; de
 // MakeCode-heap houdt ~106 KB over). Dat is 8 schermen van 2 pakketten, of 16
-// ingepakte schermen: genoeg om een korte drukte op te vangen (bv. tekenen
-// naar de leds) zonder pakketten te verliezen. Meer helpt niet: als de
-// ontvanger blijvend trager is dan de zender, loopt elke wachtrij vol.
+// ingepakte schermen. Meer helpt niet: als de ontvanger blijvend trager is
+// dan de zender, loopt elke wachtrij vol.
+// LET OP: CODAL heeft er nog een wachtrij VOOR: 4 pakketten
+// (MICROBIT_RADIO_MAXIMUM_RX_BUFFERS, vast in MicroBitRadio.h, niet in te
+// stellen). Die wordt alleen geleegd als de processor niets te doen heeft
+// (idle-fiber). Rekent het programma langer door zonder te wachten, dan gooit
+// CODAL pakket 5 en verder stil weg: dat telt als gemist, niet als wachtrijVol.
+// Onze 16 plekken helpen dus als het programma wacht (pause, tekenen met
+// wachten), niet als het aan één stuk rekent.
 #define GROOT_WACHTRIJ 16
 #define GROOT_EVT_ID 0x4D50   // eigen event-bron voor "pakket ontvangen"
 
