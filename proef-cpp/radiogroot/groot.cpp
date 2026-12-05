@@ -107,12 +107,12 @@ int stuur(Buffer data) {
  */
 //%
 Buffer lees() {
+    // Geen slot nodig: ontvangen() draait in de idle-fiber van CODAL, niet in
+    // een interrupt, en fibers wisselen alleen bij wachten (coöperatief).
     if (aantal == 0) return NULL;
-    target_disable_irq();
     Buffer b = mkBuffer(wachtrij[kop], lengtes[kop]);
     kop = (kop + 1) % GROOT_WACHTRIJ;
     aantal--;
-    target_enable_irq();
     return b;
 }
 
