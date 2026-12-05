@@ -1,0 +1,15 @@
+# Proef: MakeCode-compiler zoals op de server, maar dan om C++-extensies
+# te bouwen. Zonder eigen toolchain: C++ gaat dan naar de cloud van Microsoft.
+FROM node:20-bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+RUN npm install -g pxt@0.5.1 && npm cache clean --force
+ENV PUPPETEER_SKIP_DOWNLOAD=true PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+WORKDIR /werk
+RUN echo '{"private": true, "dependencies": {"pxt-microbit": "9.1.2"}}' > package.json \
+ && npm install --no-audit --no-fund \
+ && echo '{"targetdir": "pxt-microbit"}' > node_modules/pxtcli.json \
+ && npm cache clean --force
+COPY bouw.sh /bouw.sh
+ENTRYPOINT ["bash", "/bouw.sh"]

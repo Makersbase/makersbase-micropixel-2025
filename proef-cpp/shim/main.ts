@@ -1,0 +1,1 @@
+basic.showNumber(proefshim.getal())

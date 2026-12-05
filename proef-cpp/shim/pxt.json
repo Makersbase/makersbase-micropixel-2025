@@ -1,0 +1,19 @@
+{
+    "name": "proef-shim",
+    "version": "0.0.1",
+    "description": "Minimale extensie met een beetje C++",
+    "dependencies": {
+        "core": "*"
+    },
+    "files": [
+        "main.ts",
+        "shim.cpp",
+        "shims.d.ts"
+    ],
+    "disablesVariants": [
+        "mbdal"
+    ],
+    "supportedTargets": [
+        "microbit"
+    ]
+}
