@@ -18,11 +18,19 @@ namespace microPixel {
     let schermenx   = 1;
     let schermeny   = 1;
     let pixelkleur  = 1;
+    /* Het huidige beeld: per pixel het kleurnummer 0-255 (zie kleuren256)
+       dat nu op het scherm staat. Elke functie die tekent werkt hem bij,
+       zodat vervagen, schuiven en helderheid256 verder kunnen vanaf wat er
+       staat. De kleuren 0-15 zijn dezelfde als de 16 vaste kleuren. */
+    let huidig      = pins.createBuffer(256);
+    let kladblok    = pins.createBuffer(256);   // hulpbuffer voor het schuiven
     radio.setTransmitPower(7);
 
-    //% block 
+    //% block
     export function clearSccreen() {
         strip.clear()
+        huidig.fill(0)
+        strip.show()
     }
 
     /* Maakt de functie die het plaatje erin zet */
@@ -48,7 +56,9 @@ namespace microPixel {
        bovenste. */
     function tekenVerschoven(tekst: string, rijen: number) {
         for (let i = 0; i < 256; i++) {
-            strip.setPixelColor(pixelConvert(i), kleuren[kleurVan(tekst.charCodeAt((i + rijen * 16) & 255))])
+            const k = kleurVan(tekst.charCodeAt((i + rijen * 16) & 255))
+            huidig[i] = k
+            strip.setPixelColor(pixelConvert(i), kleuren[k])
         }
         strip.show()
     }
@@ -99,6 +109,7 @@ namespace microPixel {
     //% y.defl=1
     //% weight=800
     export function pixel(x: number, y: number) {
+        huidig[(y - 1) * 16 + (x - 1)] = pixelkleur
         strip.setPixelColor(pixelConvert((y - 1) * 16 + (x - 1)), kleuren[pixelkleur])
         strip.show()
     }
@@ -176,7 +187,9 @@ namespace microPixel {
         let rij = parseInt(tekst.substr(16,2)) * 16       
         for (let index = 0 ; index < 16; ++index) {
             /* Zet de juiste kleur op de juiste plek*/
-            strip.setPixelColor(pixelConvert(index+rij), kleuren[kleurVan(tekst.charCodeAt(index))])
+            const k = kleurVan(tekst.charCodeAt(index))
+            huidig[index + rij] = k
+            strip.setPixelColor(pixelConvert(index+rij), kleuren[k])
         }
         /* Laat alles zien */
         
@@ -192,6 +205,7 @@ namespace microPixel {
 
     /* ontvangt een pixxel */
     radio.onReceivedNumber(function(receivedNumber: number) {
+        huidig[extractPositie(receivedNumber)] = extractKleur(receivedNumber)
         strip.setPixelColor(pixelConvert(extractPositie(receivedNumber)), kleuren[extractKleur(receivedNumber)])
         strip.show()
     })
@@ -262,12 +276,141 @@ namespace microPixel {
     }
     const kleuren256 = bouwPalet256()
 
-    /* Toont een tekening met 256 kleuren (Buffer van 256 bytes). */
-    export function makePicture256(beeld: Buffer) {
+    /* ===== Animatie: verder vanaf het huidige beeld =====
+       Alles hieronder werkt met huidig (bovenaan): wat er nu op het scherm
+       staat. Getest in Node: tests/animatie.test.mjs. */
+
+    /* Tekent huidig op het scherm, met één show(). */
+    function tekenHuidig() {
         for (let i = 0; i < 256; i++) {
-            strip.setPixelColor(pixelConvert(i), kleuren256[beeld[i]])
+            strip.setPixelColor(pixelConvert(i), kleuren256[huidig[i]])
         }
         strip.show()
+    }
+
+    /* Mengt twee led-kleuren 0xRRGGBB, per kanaal lineair.
+       gewicht 0 = helemaal a, 256 = helemaal b. Alleen gehele getallen:
+       a + (b - a) * gewicht / 256, waarbij >> 8 het delen door 256 is.
+       Bij 0 en 256 komt er precies a en b uit, daartussen blijft het
+       tussen a en b (ook als b kleiner is dan a). Mengen in led-waarden is
+       natuurkundig juist: licht telt lineair op. */
+    function mengKleur(a: number, b: number, gewicht: number) {
+        const ra = (a >> 16) & 255, ga = (a >> 8) & 255, ba = a & 255
+        const r = ra + (((((b >> 16) & 255) - ra) * gewicht) >> 8)
+        const g = ga + (((((b >> 8) & 255) - ga) * gewicht) >> 8)
+        const bl = ba + ((((b & 255) - ba) * gewicht) >> 8)
+        return (r << 16) | (g << 8) | bl
+    }
+
+    /* Schuift bron naar doel, met rondlopen: pixel (rij, kolom) in doel
+       krijgt de kleur van (rij + dy, kolom + dx) in bron. & 15 laat het
+       rondlopen: na de rand komt de andere kant. bron en doel moeten
+       verschillende buffers zijn. */
+    function schuifBeeld(bron: Buffer, doel: Buffer, dx: number, dy: number) {
+        for (let i = 0; i < 256; i++) {
+            doel[i] = bron[((((i >> 4) + dy) & 15) << 4) | (((i & 15) + dx) & 15)]
+        }
+    }
+
+    /* Schuift huidig een aantal stappen en tekent na elke stap; daarna
+       wacht hij ms (ook na de laatste stap, dus herhalen loopt gelijkmatig). */
+    function schuif(dx: number, dy: number, stappen: number, ms: number) {
+        for (let s = 0; s < stappen; s++) {
+            schuifBeeld(huidig, kladblok, dx, dy)
+            const oud = huidig
+            huidig = kladblok
+            kladblok = oud
+            tekenHuidig()
+            basic.pause(ms)
+        }
+    }
+
+    /* Gaat in ms milliseconden vloeiend over van het huidige beeld naar
+       naar (Buffer van 256 bytes). Ongeveer elke 20 ms een tussenbeeld.
+       De menging hangt af van de verstreken tijd, dus het duurt ongeveer
+       ms, ook als een tussenbeeld wat langer duurt. Pixels die niet
+       veranderen worden alleen in het eerste tussenbeeld gezet. */
+    //% group="Animatie" weight=60
+    export function vervaagNaar(naar: Buffer, ms: number) {
+        const begin = control.millis()
+        let eerste = true
+        while (true) {
+            const beeldBegin = control.millis()
+            const verstreken = beeldBegin - begin
+            if (verstreken >= ms) break
+            const gewicht = Math.idiv(verstreken * 256, ms)
+            for (let i = 0; i < 256; i++) {
+                const a = kleuren256[huidig[i]]
+                const b = kleuren256[naar[i]]
+                if (a != b) strip.setPixelColor(pixelConvert(i), mengKleur(a, b, gewicht))
+                else if (eerste) strip.setPixelColor(pixelConvert(i), a)
+            }
+            strip.show()
+            eerste = false
+            // Wacht de rest van de 20 ms; minstens 1 ms, zodat de radio en
+            // andere taken tussendoor ook aan de beurt komen.
+            basic.pause(Math.max(1, 20 - (control.millis() - beeldBegin)))
+        }
+        makePicture256(naar)   // precies het eindbeeld, en huidig = naar
+    }
+
+    // Schuif het scherm omhoog. Wat er boven afvalt, komt onder terug.
+    //% block="schuif omhoog $stappen stappen, wacht $ms ms per stap"
+    //% stappen.defl=1 ms.defl=100
+    //% group="Animatie" weight=59
+    export function schuifOmhoog(stappen: number, ms: number) {
+        schuif(0, 1, stappen, ms)
+    }
+
+    // Schuif het scherm omlaag. Wat er onder afvalt, komt boven terug.
+    //% block="schuif omlaag $stappen stappen, wacht $ms ms per stap"
+    //% stappen.defl=1 ms.defl=100
+    //% group="Animatie" weight=58
+    export function schuifOmlaag(stappen: number, ms: number) {
+        schuif(0, -1, stappen, ms)
+    }
+
+    // Schuif het scherm naar links. Wat er links afvalt, komt rechts terug.
+    //% block="schuif links $stappen stappen, wacht $ms ms per stap"
+    //% stappen.defl=1 ms.defl=100
+    //% group="Animatie" weight=57
+    export function schuifLinks(stappen: number, ms: number) {
+        schuif(1, 0, stappen, ms)
+    }
+
+    // Schuif het scherm naar rechts. Wat er rechts afvalt, komt links terug.
+    //% block="schuif rechts $stappen stappen, wacht $ms ms per stap"
+    //% stappen.defl=1 ms.defl=100
+    //% group="Animatie" weight=56
+    export function schuifRechts(stappen: number, ms: number) {
+        schuif(-1, 0, stappen, ms)
+    }
+
+    // Zet de helderheid (0-255) en tekent het beeld meteen opnieuw.
+    // (brightness() werkt pas bij de volgende tekening.)
+    //% block="helderheid $waarde, meteen"
+    //% waarde.min=0 waarde.max=255 waarde.defl=60
+    //% group="Animatie" weight=55
+    export function helderheid256(waarde: number) {
+        strip.setBrightness(Math.max(0, Math.min(255, waarde)))
+        tekenHuidig()
+    }
+
+    // Maakt het hele scherm zwart.
+    //% block="scherm leeg"
+    //% group="Animatie" weight=54
+    export function schermLeeg256() {
+        strip.clear()
+        huidig.fill(0)
+        strip.show()
+    }
+
+    /* Toont een tekening met 256 kleuren (Buffer van 256 bytes). */
+    export function makePicture256(beeld: Buffer) {
+        // Korter dan 256 bytes: de rest wordt zwart.
+        if (beeld.length < 256) huidig.fill(0)
+        huidig.write(0, beeld)
+        tekenHuidig()
     }
 
     /* ===== 256 kleuren snel via de radio =====
