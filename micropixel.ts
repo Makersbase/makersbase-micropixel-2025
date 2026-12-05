@@ -5,8 +5,12 @@
 //% color="#FFA500" weight=110
 namespace microPixel {
 
-    /* Zet alle kleuren in de juiste volgorde in een lijst */
-    const kleuren = [0x000000, 0xFFFFFF, 0xFF0000, 0xFF00FF, 0xFFA500, 0xFFFF00, 0x8a2be2, 0x00FF00, 0x0000FF, 0x4b0082];
+    /* Zet alle kleuren in de juiste volgorde in een lijst.
+       16 kleuren: in een tekening 0-9 en daarna A-F (hexadecimaal), dus één
+       teken per pixel en precies een half byte per kleur.
+       A donkerrood, B cyaan, C lichtblauw, D bruin, E grijs, F warm wit. */
+    const kleuren = [0x000000, 0xFFFFFF, 0xFF0000, 0xFF00FF, 0xFFA500, 0xFFFF00, 0x8a2be2, 0x00FF00, 0x0000FF, 0x4b0082,
+                     0x400000, 0x00FFFF, 0x2080FF, 0x501800, 0x202020, 0xFF9040];
     let strip       = neopixel.create(DigitalPin.P0, 256, NeoPixelMode.RGB);
     let plaatje     = {};
     let snelheid    = 20;
@@ -28,14 +32,23 @@ namespace microPixel {
         tekenVerschoven(tekst, 0)
     }
 
-    /* Tekent de 256 cijfers, verschoven met een aantal rijen (voor scrollUp).
-       charCodeAt leest het cijfer direct ('0' is teken 48), zonder per pixel
-       een nieuw stukje tekst te maken. Een ongeldig of ontbrekend teken wordt
-       zwart. & 255 laat de rijen rondlopen: na de onderste komt de bovenste. */
+    /* Zet één teken om naar een kleurnummer 0-15: '0'-'9' -> 0-9,
+       'A'-'F' en 'a'-'f' -> 10-15. Een ongeldig of ontbrekend teken -> 0 (zwart).
+       Alleen vergelijken en aftrekken: even snel als met alleen cijfers. */
+    function kleurVan(teken: number) {
+        if (teken >= 48 && teken <= 57) return teken - 48       // '0'-'9'
+        if (teken >= 65 && teken <= 70) return teken - 55       // 'A'-'F'
+        if (teken >= 97 && teken <= 102) return teken - 87      // 'a'-'f'
+        return 0
+    }
+
+    /* Tekent de 256 tekens, verschoven met een aantal rijen (voor scrollUp).
+       charCodeAt leest het teken direct, zonder per pixel een nieuw stukje
+       tekst te maken. & 255 laat de rijen rondlopen: na de onderste komt de
+       bovenste. */
     function tekenVerschoven(tekst: string, rijen: number) {
         for (let i = 0; i < 256; i++) {
-            const c = tekst.charCodeAt((i + rijen * 16) & 255) - 48
-            strip.setPixelColor(pixelConvert(i), kleuren[(c >= 0 && c <= 9) ? c : 0])
+            strip.setPixelColor(pixelConvert(i), kleuren[kleurVan(tekst.charCodeAt((i + rijen * 16) & 255))])
         }
         strip.show()
     }
@@ -53,7 +66,7 @@ namespace microPixel {
     
     // Verstuurd de data voor 1 pixel
     // Nog niet af!!!
-    //% kleur.min=1 kleur.max=9
+    //% kleur.min=1 kleur.max=15
     //% kleur.defl=1
     //% kanaal.min=0 kanaal.max=99
     //% kanaal.defl=0
@@ -133,8 +146,8 @@ namespace microPixel {
 
     // Zet de juiste kleur 
     //% block 
-    //% microbit.min=0 microbit.max=9
-    //% microbit.defl=0
+    //% kleur.min=0 kleur.max=15
+    //% kleur.defl=1
     //% weight=250
     export function colorPixel(kleur: number) {
         pixelkleur = kleur;
@@ -163,7 +176,7 @@ namespace microPixel {
         let rij = parseInt(tekst.substr(16,2)) * 16       
         for (let index = 0 ; index < 16; ++index) {
             /* Zet de juiste kleur op de juiste plek*/
-            strip.setPixelColor(pixelConvert(index+rij), kleuren[parseInt(tekst.substr(index, 1))])
+            strip.setPixelColor(pixelConvert(index+rij), kleuren[kleurVan(tekst.charCodeAt(index))])
         }
         /* Laat alles zien */
         
