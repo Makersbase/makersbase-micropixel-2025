@@ -25,22 +25,29 @@ namespace microPixel {
     //% block 
     //% weight=900
     export function makePicture(tekst: string) {
-        /* Gaat alle pixels 1 voor 1 af */
-        for (let index = 0; index < 256; ++index) {
-             /* Zet de juiste kleur op de juiste plek*/
-            strip.setPixelColor(pixelConvert(index), kleuren[parseInt(tekst.substr(index, 1))])
-        }
- 
-        /* Laat alles zien */
-        strip.show()
-        
+        tekenVerschoven(tekst, 0)
     }
 
-    /* Zet de pixel van de string om naar de pixel op de neopixel grid */
-    function pixelConvert(positie: number) {
-        return Math.trunc(positie / 16) % 2 === 0
-            ? 15 - (positie % 16) + Math.trunc(positie / 16) * 16
-            : positie;
+    /* Tekent de 256 cijfers, verschoven met een aantal rijen (voor scrollUp).
+       charCodeAt leest het cijfer direct ('0' is teken 48), zonder per pixel
+       een nieuw stukje tekst te maken. Een ongeldig of ontbrekend teken wordt
+       zwart. & 255 laat de rijen rondlopen: na de onderste komt de bovenste. */
+    function tekenVerschoven(tekst: string, rijen: number) {
+        for (let i = 0; i < 256; i++) {
+            const c = tekst.charCodeAt((i + rijen * 16) & 255) - 48
+            strip.setPixelColor(pixelConvert(i), kleuren[(c >= 0 && c <= 9) ? c : 0])
+        }
+        strip.show()
+    }
+
+    /* Zet de pixel van de string om naar de pixel op de neopixel grid.
+       Het scherm loopt zigzag: even rijen (0, 2, ...) van rechts naar links,
+       oneven rijen van links naar rechts. >> 4 is delen door 16, & 15 is de
+       rest: sneller dan Math.trunc en delen. */
+    function pixelConvert(i: number) {
+        const rij = i >> 4
+        const kolom = i & 15
+        return (rij & 1) ? i : (rij << 4) + 15 - kolom
     }
 
     
@@ -78,9 +85,8 @@ namespace microPixel {
     //% x.defl=1
     //% y.defl=1
     //% weight=800
-    export function pixel(x: number, y :number) {
-        let positie
-        strip.setPixelColor((y - 1) * 16 + (y % 2 === 1 ? 16 - x : x - 1), kleuren[1])
+    export function pixel(x: number, y: number) {
+        strip.setPixelColor(pixelConvert((y - 1) * 16 + (x - 1)), kleuren[pixelkleur])
         strip.show()
     }
 
@@ -96,12 +102,12 @@ namespace microPixel {
     //% snelheid.min=0 snelheid.max=2000
     //% snelheid.defl=100
     //% weight=700
-    export function scrollUp(tekst: string, snelheid :number) {
+    export function scrollUp(tekst: string, snelheid: number) {
+        /* Tekent dezelfde tekst steeds een rij verder, zonder nieuwe tekst
+           van 256 tekens te maken: dat scheelt geheugen (belangrijk op V1). */
         for (let index = 0; index < 16; index++) {
             basic.pause(snelheid)
-            makePicture(
-                tekst.substr(index * 16 + 16, 240 - index * 16) + tekst.substr(0, index * 16 + 16)
-            );
+            tekenVerschoven(tekst, index + 1)
         }
     }
 
