@@ -1,21 +1,141 @@
-// Proefprogramma: bouwt alleen; echt zenden kan pas met twee micro:bits.
-radiogroot.zetGroep(1)
+// Testprogramma voor twee micro:bits V2 (uitleg: LEESMIJ.md).
+// Na het opstarten: knop A = zender, knop B = ontvanger.
+// Zender:    A = volgend tempo (cijfer op het scherm, 6 = zo snel mogelijk).
+// Ontvanger: A = wissel wat het scherm toont (S schermen/s, V verlies %, K kapot).
+// Elke seconde een regel met alle meetwaarden via USB (seriële uitvoer, 115200).
+
+const GROEP = 42
+radiogroot.zetGroep(GROEP)
 radiogroot.tweeMbitPerSeconde(true)
-radiogroot.opScherm(function (beeld: Buffer) {
-    basic.showNumber(beeld[255])
-})
-const scherm = control.createBuffer(256)
-for (let i = 0; i < 256; i++) scherm[i] = i
+
+const ZENDER = 1
+const ONTVANGER = 2
+let rol = 0                       // 0 = nog kiezen
+basic.showString("?")
+
 input.onButtonPressed(Button.A, function () {
-    radiogroot.stuurScherm(scherm)
-})
-// Gewone radio-blokken blijven bestaan naast de grote pakketten.
-radio.onReceivedNumber(function (n: number) {
-    basic.showNumber(n)
+    if (rol == 0) zender.start()
+    else if (rol == ZENDER) zender.volgendTempo()
+    else ontvanger.volgendeWeergave()
 })
 input.onButtonPressed(Button.B, function () {
-    radio.sendNumber(radiogroot.maxBytes())
-    // Variant zonder eigen C++: de ruwe shims van de radio-bibliotheek zijn
-    // ook vanuit TS te gebruiken (deelt wel de wachtrij met de radio-blokken).
-    radio.sendRawPacket(control.createBuffer(200 + 4))
+    if (rol == 0) ontvanger.start()
 })
+
+namespace zender {
+    // Schermen per seconde per tempo; 0 = zo snel mogelijk.
+    const TEMPO = [10, 20, 50, 100, 200, 0]
+    let tempo = 0
+    let verstuurd = 0
+
+    export function start() {
+        rol = ZENDER
+        basic.showNumber(tempo + 1)
+        control.inBackground(zendLus)
+        control.inBackground(meetLus)
+    }
+
+    export function volgendTempo() {
+        tempo = (tempo + 1) % TEMPO.length
+        basic.showNumber(tempo + 1)
+    }
+
+    /* Stuurt steeds het volgende testscherm, op het gekozen tempo. */
+    function zendLus() {
+        let nr = 0
+        let volgende = control.millis()
+        while (true) {
+            radiogroot.stuurScherm(testschermen.maak(nr, testschermen.PATROON))
+            nr = (nr + 1) & 0xFF
+            verstuurd++
+            volgende = wacht(volgende)
+        }
+    }
+
+    /* Wacht tot het volgende scherm aan de beurt is; geeft dat tijdstip terug.
+       We rekenen vanaf een vast tijdstip, zodat het tempo gemiddeld klopt. */
+    function wacht(volgende: number): number {
+        const nu = control.millis()
+        const perSeconde = TEMPO[tempo]
+        if (perSeconde == 0) {
+            // Zo snel mogelijk; af en toe even pauzeren voor knoppen en scherm.
+            if (nu - volgende > 100) {
+                basic.pause(1)
+                return control.millis()
+            }
+            return volgende
+        }
+        volgende += 1000 / perSeconde
+        if (volgende > nu) basic.pause(volgende - nu)
+        else if (nu - volgende > 100) volgende = nu   // achter: niet inhalen
+        return volgende
+    }
+
+    /* Elke seconde: hoeveel schermen er echt verstuurd zijn. */
+    function meetLus() {
+        let begin = control.millis()
+        while (true) {
+            basic.pause(1000)
+            const nu = control.millis()
+            const perSeconde = Math.round(verstuurd * 1000 / (nu - begin))
+            verstuurd = 0
+            begin = nu
+            serial.writeLine("zender tempo " + (tempo + 1) + ": " + perSeconde + " schermen/s")
+        }
+    }
+}
+
+namespace ontvanger {
+    let weergave = 0                // 0 schermen/s, 1 verlies %, 2 kapot
+    const LETTERS = "SVK"
+    let kapot = 0
+    let laatste = [0, 0, 0]         // laatste meting, per weergave
+
+    export function start() {
+        rol = ONTVANGER
+        radiogroot.opScherm(function (beeld: Buffer) {
+            if (!testschermen.klopt(beeld)) kapot++
+        })
+        control.inBackground(meetLus)
+        control.inBackground(toonLus)
+    }
+
+    export function volgendeWeergave() {
+        weergave = (weergave + 1) % LETTERS.length
+    }
+
+    /* Elke seconde: tellers uitlezen, op 0 zetten en de meting melden. */
+    function meetLus() {
+        radiogroot.resetTellers()
+        let begin = control.millis()
+        while (true) {
+            basic.pause(1000)
+            const nu = control.millis()
+            meet(nu - begin)
+            begin = nu
+        }
+    }
+
+    function meet(ms: number) {
+        const t = (s: RadioTeller) => radiogroot.teller(s)
+        const binnen = t(RadioTeller.Ontvangen)
+        const gemist = t(RadioTeller.Gemist)
+        const schermen = Math.round(t(RadioTeller.Compleet) * 1000 / ms)
+        const verlies = binnen + gemist > 0 ? Math.round(gemist * 100 / (binnen + gemist)) : 0
+        laatste = [schermen, verlies, kapot]
+        serial.writeLine("schermen/s " + schermen + "  verlies " + verlies + "%  kapot " + kapot +
+            "  halve-weg " + t(RadioTeller.Weggegooid) + "  ongeldig " + t(RadioTeller.Ongeldig) +
+            "  wachtrij-vol " + t(RadioTeller.WachtrijVol) + "  pakketten " + binnen)
+        radiogroot.resetTellers()
+        kapot = 0
+    }
+
+    /* Toont steeds de gekozen meetwaarde, met eerst de letter. */
+    function toonLus() {
+        while (true) {
+            basic.showString(LETTERS.charAt(weergave))
+            basic.showNumber(laatste[weergave])
+            basic.pause(300)
+        }
+    }
+}
