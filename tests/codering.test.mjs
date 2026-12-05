@@ -16,7 +16,7 @@ const beeldRadio = new Function('control', 'Math', js + '\nreturn beeldRadio')(c
 
 // Vaste willekeur, zodat een fout altijd terugkomt.
 let zaad = 12345
-const rnd = () => ((zaad = (zaad * 1103515245 + 12345) >>> 0) / 4294967296)
+const rnd = () => ((zaad = (Math.imul(zaad, 1103515245) + 12345) >>> 0) / 4294967296)
 const rndInt = (n) => Math.floor(rnd() * n)
 
 const ruis = () => { const b = Buffer.alloc(256); for (let i = 0; i < 256; i++) b[i] = rndInt(256); return b }
