@@ -2,7 +2,7 @@
 # Toolchain: arm-none-eabi-gcc 12.2, cmake, make en python uit Debian bookworm.
 FROM node:20-bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates \
+ && apt-get install -y --no-install-recommends git ca-certificates curl \
       gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib \
       cmake make python3 python-is-python3 \
  && rm -rf /var/lib/apt/lists/*
@@ -16,10 +16,11 @@ RUN echo '{"private": true, "dependencies": {"pxt-microbit": "9.1.2"}}' > packag
 # C++ lokaal bouwen, en niet via een tweede docker-container.
 ENV PXT_FORCE_LOCAL=1 PXT_NODOCKER=1
 # Het V1-deel (mbdal) zetten we uit met "disablesVariants". pxt wil dan toch
-# een V1-basishex (alleen core, zelfde sha voor elke extensie). Die halen we
-# hier eenmalig van de CDN van MakeCode, anders wil pxt yotta (oude V1-toolchain).
-# ("SKIP" in plaats van deze hex geeft later de fout "no magic".)
-ARG V1SHA=2c50f19b0e437906c2c1e6a80dbd65a04c25c67ba17e23e572b9b467951f743b
-ADD --chown=root:root https://cdn.makecode.com/compile/${V1SHA}.hex node_modules/pxt-microbit/built/hexcache/${V1SHA}.hex
+# een V1-basishex; die bouwt hij anders met yotta (oude V1-toolchain, hebben we
+# niet: "spawn yotta ENOENT"). De sha hangt af van de afhankelijkheden:
+#   2c50f1... = alleen core (proef shim), 949fbd... = core+radio (zit al in pxt-microbit),
+#   f7b3cf... = core+radio+ws2812b (de echte micropixel-extensie).
+# We halen ze eenmalig van de CDN van MakeCode. "SKIP" geeft de fout "no magic".
+RUN cd node_modules/pxt-microbit/built/hexcache  && for sha in 2c50f19b0e437906c2c1e6a80dbd65a04c25c67ba17e23e572b9b467951f743b                f7b3cfda4bfc7f05c13b9cd0f45fab78e2d3101beb1fafd1b86905b8636ea119; do       [ -s $sha.hex ] || curl -fsS -o $sha.hex https://cdn.makecode.com/compile/$sha.hex || exit 1;     done
 COPY bouw.sh /bouw.sh
 ENTRYPOINT ["bash", "/bouw.sh"]
