@@ -1,10 +1,10 @@
 # Proef: MakeCode-compiler die C++ zelf bouwt (geen cloud van Microsoft).
-# Toolchain: arm-none-eabi-gcc, cmake, ninja en python uit Debian bookworm.
+# Toolchain: arm-none-eabi-gcc 12.2, cmake, make en python uit Debian bookworm.
 FROM node:20-bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
       gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib \
-      cmake make ninja-build python3 python-is-python3 \
+      cmake make python3 python-is-python3 \
  && rm -rf /var/lib/apt/lists/*
 RUN npm install -g pxt@0.5.1 && npm cache clean --force
 ENV PUPPETEER_SKIP_DOWNLOAD=true PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true

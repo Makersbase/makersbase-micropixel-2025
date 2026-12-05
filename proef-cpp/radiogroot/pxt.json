@@ -1,0 +1,26 @@
+{
+    "name": "proef-radiogroot",
+    "version": "0.0.1",
+    "description": "Proef: grote radiopakketten (tot 247 bytes) en 2 Mbit/s op micro:bit V2",
+    "dependencies": {
+        "core": "*",
+        "radio": "*"
+    },
+    "files": [
+        "groot.cpp",
+        "shims.d.ts",
+        "groot.ts",
+        "main.ts"
+    ],
+    "disablesVariants": [
+        "mbdal"
+    ],
+    "yotta": {
+        "config": {
+            "MICROBIT_RADIO_MAX_PACKET_SIZE": 250
+        }
+    },
+    "supportedTargets": [
+        "microbit"
+    ]
+}
