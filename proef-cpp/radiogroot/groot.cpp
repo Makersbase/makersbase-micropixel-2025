@@ -26,11 +26,16 @@ static uint8_t lengtes[GROOT_WACHTRIJ];
 static int kop = 0, aantal = 0;
 static bool luistert = false;
 static bool tweeMbit = false;
+static uint8_t groep = 0;   // groepsbyte in de kop van elk pakket (zie zetGroepByte)
 
 // Draait direct in de idle-callback van de radio: alleen kopiëren, niets meer.
 static void ontvangen(Event) {
     FrameBuffer *p = uBit.radio.recv();
     if (p == NULL) return;
+    if (p->group != groep) {   // andere groep: negeren
+        delete p;
+        return;
+    }
     int len = p->length - (MICROBIT_RADIO_HEADER_SIZE - 1);
     if (len > 0 && len <= GROOT_MAX && aantal < GROOT_WACHTRIJ) {
         int plek = (kop + aantal) % GROOT_WACHTRIJ;
@@ -96,10 +101,20 @@ int stuur(Buffer data) {
     FrameBuffer buf;
     buf.length = data->length + MICROBIT_RADIO_HEADER_SIZE - 1;
     buf.version = 1;
-    buf.group = 0;
+    buf.group = groep;
     buf.protocol = GROOT_PROTOCOL;
     memcpy(buf.payload, data->data, data->length);
     return uBit.radio.send(&buf);
+}
+
+/**
+ * Zet het groepsbyte in de kop van elk pakket (0-255); pakketten met een
+ * ander groepsbyte worden genegeerd. Gebruik radiogroot.zetGroep: die zet ook
+ * de radiogroep (hardwarefilter), net als radio.setGroup.
+ */
+//%
+void zetGroepByte(int g) {
+    groep = g & 0xFF;
 }
 
 /**

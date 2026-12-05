@@ -15,6 +15,14 @@ declare namespace radiogroot {
     function stuur(data: Buffer): int32;
 
     /**
+     * Zet het groepsbyte in de kop van elk pakket (0-255); pakketten met een
+     * ander groepsbyte worden genegeerd. Gebruik radiogroot.zetGroep: die zet ook
+     * de radiogroep (hardwarefilter), net als radio.setGroup.
+     */
+    //% shim=radiogroot::zetGroepByte
+    function zetGroepByte(g: int32): void;
+
+    /**
      * Haal het oudste ontvangen pakket op (of null als er niets is).
      */
     //% shim=radiogroot::lees

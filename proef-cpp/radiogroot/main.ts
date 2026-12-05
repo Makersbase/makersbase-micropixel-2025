@@ -1,5 +1,5 @@
 // Proefprogramma: bouwt alleen; echt zenden kan pas met twee micro:bits.
-radio.setGroup(1)
+radiogroot.zetGroep(1)
 radiogroot.tweeMbitPerSeconde(true)
 radiogroot.opScherm(function (beeld: Buffer) {
     basic.showNumber(beeld[255])

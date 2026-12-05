@@ -30,6 +30,17 @@ namespace radiogroot {
     const SOORT_HELFT0 = 0
     const SOORT_HELFT1 = 1
 
+    /* Kies een groep (0-255), zodat micro:bits in een klas elkaar niet storen.
+       Zender en ontvanger moeten dezelfde groep hebben.
+       - radio.setGroup: de radio-hardware laat alleen deze groep door. Dit geldt
+         ook voor de gewone radio-blokken (er is maar één radio).
+       - zetGroepByte: dezelfde groep in de kop van elk pakket, als extra controle. */
+    export function zetGroep(groep: number) {
+        groep = groep & 0xFF
+        radio.setGroup(groep)
+        zetGroepByte(groep)
+    }
+
     // ---------- zender ----------
 
     let volgnummer = 0
