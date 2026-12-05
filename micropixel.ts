@@ -206,9 +206,67 @@ namespace microPixel {
 
     }
 
+    /* ===== 256 kleuren: 1 byte per pixel =====
+       Een tekening is een Buffer van 256 bytes, bijvoorbeeld hex`0012ff...`
+       (512 hex-tekens). Zo'n hex-tekening staat in het flashgeheugen en kost
+       geen werkgeheugen. Elke byte is een kleurnummer 0-255:
+         0-15    de 16 vaste kleuren (zelfde als 0-9/A-F hierboven)
+         16-31   grijsreeks van zwart naar wit
+         32-255  28 tinten x 8 varianten: 4 helderheden en 4 pastels
+       De tabel wordt bij het opstarten één keer berekend met een formule;
+       per pixel is het daarna alleen kleuren256[byte]: één keer opzoeken.
+       LET OP: de site (micropixel.mbinfo.nl, javascript.js) rekent met
+       precies dezelfde formule. Verander je hier iets, verander het daar ook. */
 
+    /* Ons oog ziet licht niet recht evenredig: halve stroom door een led lijkt
+       veel feller dan half. De formule werkt daarom met "zoals je het ziet"
+       (0-1) en zet dat om naar de waarde voor de led met macht 2,2. */
+    function naarLed(gezien: number) {
+        return Math.round(255 * Math.pow(gezien, 2.2))
+    }
 
+    /* Tint (0-1 rond de kleurencirkel), verzadiging en helderheid (0-1)
+       naar een led-kleur 0xRRGGBB. Standaard HSV-formule. */
+    function hsvNaarLed(tint: number, verz: number, helder: number) {
+        const h = (tint * 6) % 6
+        const sector = Math.floor(h)
+        const f = h - sector
+        const p = helder * (1 - verz)
+        const q = helder * (1 - verz * f)
+        const t = helder * (1 - verz * (1 - f))
+        let r = helder, g = t, b = p
+        if (sector == 1) { r = q; g = helder; b = p }
+        else if (sector == 2) { r = p; g = helder; b = t }
+        else if (sector == 3) { r = p; g = q; b = helder }
+        else if (sector == 4) { r = t; g = p; b = helder }
+        else if (sector == 5) { r = helder; g = p; b = q }
+        return (naarLed(r) << 16) | (naarLed(g) << 8) | naarLed(b)
+    }
 
+    /* De 8 varianten per tint: 4 helderheden (vol verzadigd), dan 4 pastels
+       (vol licht, steeds meer wit erbij). */
+    const VARIANT_HELDER = [0.3, 0.5, 0.75, 1, 1, 1, 1, 1]
+    const VARIANT_VERZ = [1, 1, 1, 1, 0.7, 0.5, 0.3, 0.15]
 
+    function bouwPalet256() {
+        const tabel: number[] = []
+        for (let k = 0; k < 16; k++) tabel.push(kleuren[k])
+        for (let k = 0; k < 16; k++) {
+            const v = naarLed(k / 15)
+            tabel.push((v << 16) | (v << 8) | v)
+        }
+        for (let i = 0; i < 224; i++) {
+            tabel.push(hsvNaarLed((i >> 3) / 28, VARIANT_VERZ[i & 7], VARIANT_HELDER[i & 7]))
+        }
+        return tabel
+    }
+    const kleuren256 = bouwPalet256()
 
+    /* Toont een tekening met 256 kleuren (Buffer van 256 bytes). */
+    export function makePicture256(beeld: Buffer) {
+        for (let i = 0; i < 256; i++) {
+            strip.setPixelColor(pixelConvert(i), kleuren256[beeld[i]])
+        }
+        strip.show()
+    }
 }
