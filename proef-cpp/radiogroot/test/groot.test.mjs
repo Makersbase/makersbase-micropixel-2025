@@ -27,12 +27,14 @@ function laad(radio) {
     const js = stripTypeScriptTypes(bron, { mode: 'transform' })
     const radio0 = { setGroup: (g) => { radio.hardwareGroep = g } }
     const f = new Function('control', 'radio', 'stuur', 'lees', 'opOntvangst', 'zetGroepByte',
+        'wachtrijVol', 'wisWachtrijVol',
         js + '\nreturn { radiogroot, RadioTeller }')
     return f(control, radio0,
         (p) => { radio.lucht.push(MBuf.from(p)); return 0 },
         () => radio.binnen.shift() || null,
         (body) => { radio.body = body },
-        (g) => { radio.groepByte = g })
+        (g) => { radio.groepByte = g },
+        () => radio.vol || 0, () => { radio.vol = 0 })
 }
 
 // Vaste willekeur, zodat een fout altijd terugkomt.
@@ -137,7 +139,7 @@ test('rare pakketten: ongeldig, geen crash', () => {
 test('resetTellers zet alles op 0', () => {
     const r = proef({ aantal: 100, val: 0.2 })
     r.ontvanger.radiogroot.resetTellers()
-    for (const s of [0, 1, 2, 3, 4]) assert.equal(r.t(s), 0)
+    for (const s of [0, 1, 2, 3, 4, 5]) assert.equal(r.t(s), 0)
 })
 
 console.log(`${tests} tests geslaagd`)

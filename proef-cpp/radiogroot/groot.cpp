@@ -16,7 +16,12 @@
 
 #define GROOT_PROTOCOL 7
 #define GROOT_MAX (MICROBIT_RADIO_MAX_PACKET_SIZE - 3)
-#define GROOT_WACHTRIJ 4
+// Wachtrij: 16 plekken x 247 bytes = 3952 bytes RAM (van de 128 KB; de
+// MakeCode-heap houdt ~106 KB over). Dat is 8 schermen van 2 pakketten, of 16
+// ingepakte schermen: genoeg om een korte drukte op te vangen (bv. tekenen
+// naar de leds) zonder pakketten te verliezen. Meer helpt niet: als de
+// ontvanger blijvend trager is dan de zender, loopt elke wachtrij vol.
+#define GROOT_WACHTRIJ 16
 #define GROOT_EVT_ID 0x4D50   // eigen event-bron voor "pakket ontvangen"
 
 namespace radiogroot {
@@ -24,6 +29,7 @@ namespace radiogroot {
 static uint8_t wachtrij[GROOT_WACHTRIJ][GROOT_MAX];
 static uint8_t lengtes[GROOT_WACHTRIJ];
 static int kop = 0, aantal = 0;
+static int volTeller = 0;    // pakketten weggegooid omdat de wachtrij vol was
 static bool luistert = false;
 static bool tweeMbit = false;
 static uint8_t groep = 0;   // groepsbyte in de kop van elk pakket (zie zetGroepByte)
@@ -37,7 +43,12 @@ static void ontvangen(Event) {
         return;
     }
     int len = p->length - (MICROBIT_RADIO_HEADER_SIZE - 1);
-    if (len > 0 && len <= GROOT_MAX && aantal < GROOT_WACHTRIJ) {
+    if (len > 0 && len <= GROOT_MAX) {
+        if (aantal == GROOT_WACHTRIJ) {
+            volTeller++;
+            delete p;
+            return;
+        }
         int plek = (kop + aantal) % GROOT_WACHTRIJ;
         memcpy(wachtrij[plek], p->payload, len);
         lengtes[plek] = len;
@@ -115,6 +126,22 @@ int stuur(Buffer data) {
 //%
 void zetGroepByte(int g) {
     groep = g & 0xFF;
+}
+
+/**
+ * Aantal pakketten dat wegviel omdat de wachtrij vol was.
+ */
+//%
+int wachtrijVol() {
+    return volTeller;
+}
+
+/**
+ * Zet de teller van wachtrijVol op 0.
+ */
+//%
+void wisWachtrijVol() {
+    volTeller = 0;
 }
 
 /**

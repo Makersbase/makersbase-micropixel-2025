@@ -23,6 +23,18 @@ declare namespace radiogroot {
     function zetGroepByte(g: int32): void;
 
     /**
+     * Aantal pakketten dat wegviel omdat de wachtrij vol was.
+     */
+    //% shim=radiogroot::wachtrijVol
+    function wachtrijVol(): int32;
+
+    /**
+     * Zet de teller van wachtrijVol op 0.
+     */
+    //% shim=radiogroot::wisWachtrijVol
+    function wisWachtrijVol(): void;
+
+    /**
      * Haal het oudste ontvangen pakket op (of null als er niets is).
      */
     //% shim=radiogroot::lees

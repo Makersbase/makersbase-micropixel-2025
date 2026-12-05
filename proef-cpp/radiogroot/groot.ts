@@ -21,7 +21,9 @@ enum RadioTeller {
     //% block="weggegooide halve schermen"
     Weggegooid,
     //% block="ongeldige pakketten"
-    Ongeldig
+    Ongeldig,
+    //% block="pakketten kwijt door volle wachtrij"
+    WachtrijVol
 }
 
 namespace radiogroot {
@@ -148,11 +150,13 @@ namespace radiogroot {
 
     /* Geeft een teller van de ontvanger. */
     export function teller(soort: RadioTeller): number {
+        if (soort == RadioTeller.WachtrijVol) return wachtrijVol()   // telt de C++-kant
         return tellers[soort]
     }
 
     /* Zet alle tellers op 0. */
     export function resetTellers() {
         for (let i = 0; i < tellers.length; i++) tellers[i] = 0
+        wisWachtrijVol()
     }
 }
