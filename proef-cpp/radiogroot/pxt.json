@@ -9,6 +9,7 @@
     "files": [
         "groot.cpp",
         "shims.d.ts",
+        "kleuren.ts",
         "groot.ts",
         "testschermen.ts",
         "main.ts"

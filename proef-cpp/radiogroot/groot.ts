@@ -6,6 +6,10 @@
  *               welke pakketten onderweg zijn kwijtgeraakt.
  *   soort 0     eerste helft van een scherm (data = bytes 0-127)
  *   soort 1     tweede helft van een scherm (data = bytes 128-255)
+ *   soort 2     heel scherm met kleurtabel, max. 32 kleuren (zie kleuren.ts)
+ *
+ * stuurScherm kiest zelf: past het scherm met een kleurtabel (<= 32 kleuren),
+ * dan 1 pakket van max. 195 bytes; anders ruw in 2 pakketten (soort 0 en 1).
  *
  * Een scherm is alleen compleet als soort 0 en soort 1 met OPEENVOLGENDE
  * volgnummers binnenkomen. Een losse helft wordt weggegooid: we mengen nooit
@@ -31,6 +35,7 @@ namespace radiogroot {
     const KOP = 2                 // volgnummer + soort
     const SOORT_HELFT0 = 0
     const SOORT_HELFT1 = 1
+    const SOORT_KLEUREN = 2
 
     /* Kies een groep (0-255), zodat micro:bits in een klas elkaar niet storen.
        Zender en ontvanger moeten dezelfde groep hebben.
@@ -58,10 +63,17 @@ namespace radiogroot {
         stuur(p)
     }
 
-    /* Stuurt een scherm van 256 bytes als 2 pakketten (twee helften). */
-    export function stuurScherm(beeld: Buffer) {
+    /* Stuurt een scherm van 256 bytes: met kleurtabel in 1 pakket als het
+       kan, anders ruw in 2 pakketten. Geeft het aantal pakketten terug. */
+    export function stuurScherm(beeld: Buffer): number {
+        const ingepakt = inpakken(beeld)
+        if (ingepakt) {
+            stuurPakket(SOORT_KLEUREN, ingepakt)
+            return 1
+        }
         stuurPakket(SOORT_HELFT0, beeld.slice(0, HELFT))
         stuurPakket(SOORT_HELFT1, beeld.slice(HELFT, HELFT))
+        return 2
     }
 
     // ---------- ontvanger ----------
@@ -69,7 +81,7 @@ namespace radiogroot {
     const tellers = [0, 0, 0, 0, 0]
     let vorigNr = -1              // volgnummer van het vorige pakket (-1 = nog geen)
     let helft0Nr = -1             // volgnummer van een wachtende eerste helft (-1 = geen)
-    let werk: Buffer = null       // hier komen de helften binnen
+    let werk: Buffer = null       // hier komen helften en uitgepakte schermen binnen
     let beeld: Buffer = null      // alleen een compleet scherm wordt hierheen gekopieerd
     let klaarFunctie: (beeld: Buffer) => void = null
 
@@ -111,6 +123,13 @@ namespace radiogroot {
         }
     }
 
+    /* Een heel scherm in één pakket: een wachtende helft vervalt. */
+    function verwerkKleuren(data: Buffer) {
+        gooiHelftWeg()
+        if (uitpakken(data, werk)) schermKlaar()
+        else tellers[RadioTeller.Ongeldig]++
+    }
+
     /* Verwerkt één ontvangen pakket. */
     function verwerk(p: Buffer) {
         if (p.length < KOP) {
@@ -125,6 +144,7 @@ namespace radiogroot {
         const data = p.slice(KOP)
         if (soort == SOORT_HELFT0 && data.length == HELFT) verwerkHelft0(nr, data)
         else if (soort == SOORT_HELFT1 && data.length == HELFT) verwerkHelft1(nr, data)
+        else if (soort == SOORT_KLEUREN) verwerkKleuren(data)
         else {
             gooiHelftWeg()
             tellers[RadioTeller.Ongeldig]++

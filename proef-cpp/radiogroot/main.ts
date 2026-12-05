@@ -1,7 +1,8 @@
 // Testprogramma voor twee micro:bits V2 (uitleg: LEESMIJ.md).
 // Na het opstarten (?): knop A = zender, knop B = ontvanger,
 // A+B = wissel 1 / 2 Mbit/s (beide micro:bits hetzelfde kiezen).
-// Zender:    A = volgend tempo (cijfer op het scherm, 6 = zo snel mogelijk).
+// Zender:    A = volgend tempo (cijfer op het scherm, 6 = zo snel mogelijk),
+//            B = wissel T tekeningen (1 pakket) / R ruw (2 pakketten).
 // Ontvanger: A = wissel wat het scherm toont (S schermen/s, V verlies %, K kapot).
 // Elke seconde een regel met alle meetwaarden via USB (seriële uitvoer, 115200).
 
@@ -21,6 +22,7 @@ input.onButtonPressed(Button.A, function () {
 })
 input.onButtonPressed(Button.B, function () {
     if (rol == 0) ontvanger.start()
+    else if (rol == ZENDER) zender.wisselBeelden()
 })
 input.onButtonPressed(Button.AB, function () {
     if (rol != 0) return
@@ -40,10 +42,18 @@ namespace zender {
     const TEMPO = [10, 20, 50, 100, 200, 0]
     let tempo = 0
     let verstuurd = 0
+    let pakketten = 0
+    // T: tekeningen met <= 32 kleuren (hoofdtest), R: ruw (> 32 kleuren).
+    const SOORTEN = [
+        [testschermen.HART, testschermen.REGENBOOG, testschermen.VERLOOP],
+        [testschermen.PATROON, testschermen.RUIS]]
+    const SOORT_LETTER = "TR"
+    let beelden = 0
 
     export function start() {
         rol = ZENDER
         meldStart("zender")
+        meldGroottes()
         basic.showNumber(tempo + 1)
         control.inBackground(zendLus)
         control.inBackground(meetLus)
@@ -54,12 +64,31 @@ namespace zender {
         basic.showNumber(tempo + 1)
     }
 
+    export function wisselBeelden() {
+        beelden = (beelden + 1) % SOORTEN.length
+        basic.showString(SOORT_LETTER.charAt(beelden))
+        meldGroottes()
+        basic.showNumber(tempo + 1)
+    }
+
+    /* Meldt per soort testscherm het aantal kleuren en de pakketgrootte. */
+    function meldGroottes() {
+        for (const soort of SOORTEN[beelden]) {
+            const b = testschermen.maak(0, soort)
+            const ingepakt = radiogroot.inpakken(b)
+            serial.writeLine(testschermen.NAMEN[soort] + ": " + (ingepakt
+                ? ingepakt[0] + " kleuren, 1 pakket van " + (2 + ingepakt.length) + " bytes"
+                : "meer dan 32 kleuren, 2 pakketten van 130 bytes"))
+        }
+    }
+
     /* Stuurt steeds het volgende testscherm, op het gekozen tempo. */
     function zendLus() {
         let nr = 0
         let volgende = control.millis()
         while (true) {
-            radiogroot.stuurScherm(testschermen.maak(nr, testschermen.PATROON))
+            const lijst = SOORTEN[beelden]
+            pakketten += radiogroot.stuurScherm(testschermen.maak(nr, lijst[nr % lijst.length]))
             nr = (nr + 1) & 0xFF
             verstuurd++
             volgende = wacht(volgende)
@@ -85,17 +114,33 @@ namespace zender {
         return volgende
     }
 
-    /* Elke seconde: hoeveel schermen er echt verstuurd zijn. */
+    /* Elke seconde: hoeveel schermen en pakketten er echt verstuurd zijn,
+       en hoe lang inpakken en uitpakken duren. */
     function meetLus() {
         let begin = control.millis()
         while (true) {
             basic.pause(1000)
             const nu = control.millis()
-            const perSeconde = Math.round(verstuurd * 1000 / (nu - begin))
+            const schermen = Math.round(verstuurd * 1000 / (nu - begin))
+            const pps = Math.round(pakketten * 1000 / (nu - begin))
             verstuurd = 0
+            pakketten = 0
             begin = nu
-            serial.writeLine("zender tempo " + (tempo + 1) + ": " + perSeconde + " schermen/s")
+            serial.writeLine("zender tempo " + (tempo + 1) + " " + SOORT_LETTER.charAt(beelden) + ": " +
+                schermen + " schermen/s, " + pps + " pakketten/s, " + meetTijden())
         }
+    }
+
+    /* Meet inpakken en uitpakken van het verloop (32 kleuren, het zwaarste geval). */
+    function meetTijden(): string {
+        const b = testschermen.maak(0, testschermen.VERLOOP)
+        const doel = control.createBuffer(256)
+        const t0 = control.micros()
+        const ingepakt = radiogroot.inpakken(b)
+        const t1 = control.micros()
+        radiogroot.uitpakken(ingepakt, doel)
+        const t2 = control.micros()
+        return "inpakken " + (t1 - t0) + " us, uitpakken " + (t2 - t1) + " us"
     }
 }
 

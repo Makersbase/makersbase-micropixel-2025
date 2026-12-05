@@ -16,7 +16,14 @@ Groep 42. Andere micro:bits in de klas (andere groep) storen niet.
 
 - Het cijfer is het tempo. **A** = volgend tempo:
   1 = 10, 2 = 20, 3 = 50, 4 = 100, 5 = 200 schermen/s, 6 = zo snel mogelijk.
-- Via USB (seriële uitvoer, 115200 baud) elke seconde: echt verstuurde schermen/s.
+- **B** = wissel soort testschermen (letter T of R):
+  - **T** tekeningen met hoogstens 32 kleuren (hart, regenboog, verloop):
+    1 pakket per scherm (kleurtabel, 166-195 bytes). Dit is de hoofdtest.
+  - **R** ruw: patroon en ruis (meer dan 32 kleuren): 2 pakketten van 130 bytes.
+- Via USB (seriële uitvoer, 115200 baud):
+  - bij de start en na B: per testscherm het aantal kleuren en de pakketgrootte;
+  - elke seconde: echt verstuurde schermen/s en pakketten/s, en hoe lang
+    inpakken en uitpakken van een scherm met 32 kleuren duren (in µs).
 
 ## Ontvanger
 
@@ -38,7 +45,8 @@ Seriële uitvoer lezen: MakeCode (Gegevens weergeven), of bv. PuTTY/Arduino-moni
 ## Meten
 
 - Begin bij tempo 1 en ga omhoog; kijk wanneer verlies of wachtrij-vol oploopt.
-- Tempo 6 geeft het maximum aantal schermen/s.
+- Tempo 6 geeft het maximum aantal schermen/s. Let op: testschermen maken
+  (zender) en controleren (ontvanger) kost zelf ook tijd.
 - Afstand en obstakels veranderen: kijk naar verlies.
 
 ## Zelf bouwen
