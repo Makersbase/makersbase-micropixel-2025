@@ -269,4 +269,100 @@ namespace microPixel {
         }
         strip.show()
     }
+
+    /* ===== 256 kleuren snel via de radio =====
+       Het inpakken en knippen staat in radio256.ts (namespace beeldRadio).
+       Zender: sendPicture256 stuurt een beeld in pakketjes van max. 19 bytes,
+       met een korte pauze ertussen. Ontvanger: de handler hieronder verzamelt
+       de pakketjes en tekent pas als het beeld compleet is (één keer show).
+       Tijden in ms, gemeten met control.micros (die loopt rond na ~18 min,
+       vandaar & MICROS_MASKER). */
+    const MICROS_MASKER = 0x3fffffff
+    // Begin op een willekeurig id: na een herstart van de zender is de kans
+    // klein dat het eerste beeld hetzelfde id heeft als het laatst getoonde.
+    let beeldId = Math.randomRange(0, 255)
+    let pauze256 = 3
+    let dubbel256 = false
+    let zendtijd = 0
+    let ontvangBegin = 0
+    let ontvangtijd = 0
+    let tekentijd = 0
+    let ontvangenBeelden = 0
+
+    /* Stuurt een tekening van 256 kleuren (Buffer van 256 bytes) via de radio. */
+    export function sendPicture256(beeld: Buffer) {
+        const begin = control.micros()
+        beeldId = (beeldId + 1) & 255
+        const pakketten = beeldRadio.maakPakketten(beeld, beeldId)
+        const keer = dubbel256 ? 2 : 1
+        for (let k = 0; k < keer; k++) {
+            for (let p = 0; p < pakketten.length; p++) {
+                radio.sendBuffer(pakketten[p])
+                // Wachten zonder de planner: precies, ook bij 1-3 ms.
+                if (pauze256 > 0) control.waitMicros(pauze256 * 1000)
+            }
+        }
+        zendtijd = ((control.micros() - begin) & MICROS_MASKER) / 1000
+    }
+
+    // Pauze na elk radiopakketje van een 256-kleurenbeeld (standaard 3 ms).
+    //% block="radiopauze 256 kleuren %ms ms"
+    //% ms.min=0 ms.max=20
+    //% ms.defl=3
+    //% weight=190
+    export function radioPauze256(ms: number) {
+        pauze256 = Math.max(0, ms)
+    }
+
+    // Stuur elk 256-kleurenbeeld twee keer: wat de eerste keer wegvalt,
+    // komt de tweede keer alsnog binnen. Dubbel ontvangen is onschadelijk.
+    //% block="stuur beelden twee keer %aan"
+    //% aan.shadow="toggleOnOff"
+    //% weight=185
+    export function radioDubbel256(aan: boolean) {
+        dubbel256 = aan
+    }
+
+    // Hoe lang het versturen van het laatste beeld duurde (zender).
+    //% block="verzendtijd laatste beeld (ms)"
+    //% weight=180
+    export function zendtijd256(): number {
+        return zendtijd
+    }
+
+    // Tijd van het eerste pakketje tot het complete beeld (ontvanger).
+    //% block="ontvangtijd laatste beeld (ms)"
+    //% weight=175
+    export function ontvangtijd256(): number {
+        return ontvangtijd
+    }
+
+    // Tijd voor uitpakken en tekenen van het laatste beeld (ontvanger).
+    //% block="tekentijd laatste beeld (ms)"
+    //% weight=170
+    export function tekentijd256(): number {
+        return tekentijd
+    }
+
+    // Hoeveel complete beelden de ontvanger heeft getoond.
+    //% block="aantal ontvangen beelden"
+    //% weight=165
+    export function ontvangenBeelden256(): number {
+        return ontvangenBeelden
+    }
+
+    /* Ontvanger: pakketjes verzamelen, pas tekenen als het beeld compleet is.
+       Let op: er kan maar één onReceivedBuffer-handler zijn. Gebruikt een
+       programma zelf ook "on radio received buffer", dan vervangt dat deze. */
+    const verzamelaar = new beeldRadio.Verzamelaar()
+    radio.onReceivedBuffer(function (pakket: Buffer) {
+        if (verzamelaar.isNieuw(pakket)) ontvangBegin = control.micros()
+        const beeld = verzamelaar.ontvang(pakket)
+        if (!beeld) return
+        const klaar = control.micros()
+        ontvangtijd = ((klaar - ontvangBegin) & MICROS_MASKER) / 1000
+        makePicture256(beeld)
+        tekentijd = ((control.micros() - klaar) & MICROS_MASKER) / 1000
+        ontvangenBeelden++
+    })
 }

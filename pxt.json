@@ -10,6 +10,7 @@
     "files": [
         "main.ts",
         "neopixel.ts",
+        "radio256.ts",
         "micropixel.ts",
         "README.md"
     ],
