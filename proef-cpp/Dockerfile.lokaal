@@ -1,0 +1,25 @@
+# Proef: MakeCode-compiler die C++ zelf bouwt (geen cloud van Microsoft).
+# Toolchain: arm-none-eabi-gcc, cmake, ninja en python uit Debian bookworm.
+FROM node:20-bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates \
+      gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib \
+      cmake make ninja-build python3 python-is-python3 \
+ && rm -rf /var/lib/apt/lists/*
+RUN npm install -g pxt@0.5.1 && npm cache clean --force
+ENV PUPPETEER_SKIP_DOWNLOAD=true PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+WORKDIR /werk
+RUN echo '{"private": true, "dependencies": {"pxt-microbit": "9.1.2"}}' > package.json \
+ && npm install --no-audit --no-fund \
+ && echo '{"targetdir": "pxt-microbit"}' > node_modules/pxtcli.json \
+ && npm cache clean --force
+# C++ lokaal bouwen, en niet via een tweede docker-container.
+ENV PXT_FORCE_LOCAL=1 PXT_NODOCKER=1
+# Het V1-deel (mbdal) zetten we uit met "disablesVariants". pxt wil dan toch
+# een V1-basishex (alleen core, zelfde sha voor elke extensie). Die halen we
+# hier eenmalig van de CDN van MakeCode, anders wil pxt yotta (oude V1-toolchain).
+# ("SKIP" in plaats van deze hex geeft later de fout "no magic".)
+ARG V1SHA=2c50f19b0e437906c2c1e6a80dbd65a04c25c67ba17e23e572b9b467951f743b
+ADD --chown=root:root https://cdn.makecode.com/compile/${V1SHA}.hex node_modules/pxt-microbit/built/hexcache/${V1SHA}.hex
+COPY bouw.sh /bouw.sh
+ENTRYPOINT ["bash", "/bouw.sh"]

@@ -3,7 +3,7 @@
 # Kopieert de proefextensie naar /werk/p, bouwt hem en meet de tijd.
 set -u
 naam=$1
-rm -rf /werk/p && mkdir -p /werk/p && cp -r /bron/$naam/. /werk/p/
+mkdir -p /werk/p && find /werk/p -mindepth 1 -maxdepth 1 ! -name built -exec rm -rf {} + && cp -r /bron/$naam/. /werk/p/
 ln -s /werk/node_modules /werk/p/node_modules
 cd /werk/p
 pxt install > /tmp/install.log 2>&1
