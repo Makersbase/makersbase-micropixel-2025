@@ -10,6 +10,8 @@ Meet hoe goed schermen (256 bytes) via de radio overkomen. Geen ledscherm nodig.
 3. Druk op de ene op **A**: dat is de **zender**.
 4. Druk op de andere op **B**: dat is de **ontvanger**.
 
+Andere rol of Mbit/s kiezen: resetknop (achterkant), dan opnieuw kiezen.
+
 Groep 42. Andere micro:bits in de klas (andere groep) storen niet.
 
 ## Zender

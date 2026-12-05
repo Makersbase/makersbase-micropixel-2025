@@ -43,6 +43,7 @@ namespace zender {
     let tempo = 0
     let verstuurd = 0
     let pakketten = 0
+    let laatstePauze = 0
     // T: tekeningen met <= 32 kleuren (hoofdtest), R: ruw (> 32 kleuren).
     const SOORTEN = [
         [testschermen.HART, testschermen.REGENBOOG, testschermen.VERLOOP],
@@ -98,19 +99,23 @@ namespace zender {
     /* Wacht tot het volgende scherm aan de beurt is; geeft dat tijdstip terug.
        We rekenen vanaf een vast tijdstip, zodat het tempo gemiddeld klopt. */
     function wacht(volgende: number): number {
-        const nu = control.millis()
         const perSeconde = TEMPO[tempo]
-        if (perSeconde == 0) {
-            // Zo snel mogelijk; af en toe even pauzeren voor knoppen en scherm.
-            if (nu - volgende > 100) {
-                basic.pause(1)
-                return control.millis()
+        if (perSeconde > 0) {
+            volgende += 1000 / perSeconde
+            const nu = control.millis()
+            if (volgende > nu) {
+                basic.pause(volgende - nu)
+                laatstePauze = control.millis()
+                return volgende
             }
-            return volgende
+            if (nu - volgende > 100) volgende = nu   // achter: niet inhalen
         }
-        volgende += 1000 / perSeconde
-        if (volgende > nu) basic.pause(volgende - nu)
-        else if (nu - volgende > 100) volgende = nu   // achter: niet inhalen
+        // Zo snel mogelijk, of achter op schema: toch af en toe even pauzeren,
+        // anders krijgen knoppen, scherm en de meting nooit een beurt.
+        if (control.millis() - laatstePauze > 100) {
+            basic.pause(1)
+            laatstePauze = control.millis()
+        }
         return volgende
     }
 

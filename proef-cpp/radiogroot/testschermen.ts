@@ -25,7 +25,7 @@ namespace testschermen {
         "..RRRRRRRRRRR...", "...RRRRRRRRR....", "....RRRRRRR.....", ".....RRRRR......",
         "......RRR.......", ".......R........", "................", "................"]
 
-    /* Kleur van pixel j (0-255) van een tekening. */
+    /* Kleur van pixel j (0-255) van een tekening (traag: alleen voor basis). */
     function tekening(soort: number, j: number): number {
         const x = j & 15
         const y = j >> 4
@@ -35,6 +35,20 @@ namespace testschermen {
         }
         if (soort == REGENBOOG) return 40 + ((x + y) & 15) * 3     // 16 kleuren
         return 100 + (x * 2 + y) % 30                              // 30 kleuren
+    }
+
+    /* De drie tekeningen, één keer uitgerekend (anders kost elk scherm veel tijd). */
+    let basis: Buffer[] = null
+    function basisTekening(soort: number): Buffer {
+        if (!basis) {
+            basis = []
+            for (let s = HART; s <= VERLOOP; s++) {
+                const b = control.createBuffer(256)
+                for (let j = 0; j < 256; j++) b[j] = tekening(s, j)
+                basis.push(b)
+            }
+        }
+        return basis[soort]
     }
 
     /* Ruis: vaste reeks per schermnummer (zo kan de ontvanger hem namaken). */
@@ -54,7 +68,8 @@ namespace testschermen {
         } else if (soort == RUIS) {
             ruis(b, nr)
         } else {
-            for (let i = 2; i < 256; i++) b[i] = tekening(soort, (i + nr) & 0xFF)
+            const t = basisTekening(soort)
+            for (let i = 2; i < 256; i++) b[i] = t[(i + nr) & 0xFF]
         }
         b[0] = nr & 0xFF
         b[1] = soort
